@@ -1,6 +1,17 @@
 {
-  "generated": "2026-10-24T00:00:00.000Z",
+  "generated": "2026-11-30T00:00:00.000Z",
   "releases": [
+    {
+      "name": "2.4.1",
+      "prerelease": false,
+      "note": "VK035: поддержка BiDShot150 и подстройка внутреннего генератора. Только К1946ВК035.",
+      "files": [
+        {
+          "name": "esc-firmware-vk035.hex",
+          "url": "firmware/2.4.1/esc-firmware-vk035.hex"
+        }
+      ]
+    },
     {
       "name": "2.4.0",
       "prerelease": false,
