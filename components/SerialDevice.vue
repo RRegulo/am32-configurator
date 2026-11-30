@@ -501,8 +501,8 @@ const releases = computed(() => {
     }));
 
     const allChildren: BlobFolder[] = [
-        ...(minoReleases[0]?.children ?? []),
-        ...indexChildren
+        ...indexChildren,
+        ...(minoReleases[0]?.children ?? [])
     ];
 
     const seen = new Set<string>();

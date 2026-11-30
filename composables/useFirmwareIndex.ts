@@ -25,7 +25,10 @@ export const useFirmwareIndex = () => {
         const resolveUrl = (url: string) => isAbsoluteUrl(url) ? url : `${baseURL}/${url.replace(/^\//, '')}`;
 
         try {
-            const index = await $fetch<{ releases?: FirmwareIndexRelease[] }>(`${baseURL}/${FIRMWARE_INDEX_PATH}`);
+            const index = await $fetch<{ releases?: FirmwareIndexRelease[] }>(
+                `${baseURL}/${FIRMWARE_INDEX_PATH}?v=${Date.now()}`,
+                { cache: 'no-store' }
+            );
             releases.value = (index?.releases ?? [])
                 .map(release => ({
                     name: release.name,
