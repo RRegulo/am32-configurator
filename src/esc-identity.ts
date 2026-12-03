@@ -13,7 +13,7 @@ export function crc32(bytes: Uint8Array): number {
 }
 
 // New IDs are 64 bits: ASCII GD followed by six random bytes.
-// This release is read-only at the user's request; no IDs are generated or stored.
+// IDs are created only when explicitly requested by the default-config workflow.
 export function decodeIdentity(bytes: Uint8Array): string | null {
     if (bytes.length < 16 || bytes[0] !== 0x47 || bytes[1] !== 0x44 || bytes[2] !== 0x49 ||
         bytes[4] !== 0x47 || bytes[5] !== 0x44) return null;
@@ -38,7 +38,8 @@ export function encodeIdentity(random: Uint8Array): Uint8Array {
 export async function ensureEscIdentity(
     signature: number,
     read: (address: number, size: number) => Promise<Uint8Array | undefined | null>,
-    _write: (address: number, bytes: Uint8Array) => Promise<unknown>
+    write: (address: number, bytes: Uint8Array) => Promise<unknown>,
+    createIfMissing = false
 ): Promise<string | undefined> {
     if (signature !== 0x1F06 && signature !== 0x3506) return undefined;
     const page = await read(ESC_ID_ADDRESS, ESC_ID_PAGE_SIZE);
@@ -46,5 +47,14 @@ export async function ensureEscIdentity(
     const existing = decodeIdentity(page);
     if (existing) return existing;
     if (!page.every(v => v === 0xFF)) throw new Error('ESC ID: reserved page is not empty or CRC is invalid; no write performed');
-    return undefined;
+    if (!createIfMissing) return undefined;
+    const record = encodeIdentity(crypto.getRandomValues(new Uint8Array(6)));
+    const id = decodeIdentity(record)!;
+    await write(ESC_ID_ADDRESS, record);
+    const readback = await read(ESC_ID_ADDRESS, record.length);
+    if (!readback || readback.length !== record.length ||
+        !record.every((byte, i) => byte === readback[i]) || decodeIdentity(readback) !== id) {
+        throw new Error('ESC ID: write verification failed');
+    }
+    return id;
 }

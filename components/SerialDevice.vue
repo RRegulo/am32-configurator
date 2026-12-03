@@ -293,7 +293,7 @@
           </div>
           <template #footer>
             <div class="text-right">
-              <UButton color="green" :label="serialStore.isDirectConnect ? 'Yes' : 'Apply'" :disabled="savingOrApplyingSelectedEscs.length === 0" @click="applyDefaultConfig" />
+              <UButton color="green" :label="serialStore.isDirectConnect ? 'Yes' : 'Apply'" :loading="escStore.isSaving" :disabled="escStore.isSaving || (!serialStore.isDirectConnect && savingOrApplyingSelectedEscs.length === 0)" @click="applyDefaultConfig" />
             </div>
           </template>
         </UCard>
@@ -888,7 +888,7 @@ const connectToEsc = async () => {
 
         savingOrApplyingSelectedEscs.value = emptySettingsEscNumbers;
 
-        applyDefaultConfig();
+        await applyDefaultConfig();
     }
 
     let needToSave = false;
@@ -1249,12 +1249,59 @@ const eraseFirmware = async () => {
 };
 
 import { applyDefaultEscConfig } from '~/utils/defaultEscConfig';
+import { ensureEscIdentity } from '~/src/esc-identity';
 
-const applyDefaultConfig = () => {
+const applyDefaultConfig = async () => {
+    if (escStore.isSaving) return;
     const targets = savingOrApplyingSelectedEscs.value
         .map(n => escStore.escData[n - 1]?.data)
         .filter((data): data is McuInfo => !!data);
-    applyDefaultEscConfig(targets.length > 0 ? targets : escStore.selectedEscInfo);
+    const selected = serialStore.isDirectConnect
+        ? (escStore.firstValidEscData ? [escStore.firstValidEscData.data] : [])
+        : (targets.length > 0 ? targets : escStore.selectedEscInfo);
+    if (!selected.length) return;
+    applyDefaultEscConfig(selected);
+    escStore.isSaving = true;
+    try {
+        for (const data of selected) {
+            const slot = escStore.escData.findIndex(esc => esc.data === data);
+            const mcu = new Mcu(data.meta.signature);
+            const expected = objectToSettingsArray(data.settings, data.settings.LAYOUT_REVISION as number);
+            const read = (address: number, size: number) => serialStore.isDirectConnect
+                ? Direct.getInstance().readChunked(address, size)
+                : FourWay.getInstance().readChunked(address, size, 32, 10, 1500);
+            if (serialStore.isDirectConnect) {
+                await Direct.getInstance().writeChunked(mcu.getEepromOffset(), expected);
+            } else {
+                if (slot < 0) throw new Error('ESC target not found');
+                await FourWay.getInstance().writeSettings(slot, data);
+            }
+            const verified = await read(mcu.getEepromOffset(), expected.length);
+            if (!verified || verified.length !== expected.length || !expected.every((byte, i) => byte === verified[i])) {
+                throw new Error(`ESC ${slot + 1}: default config verification failed; ID not written`);
+            }
+            data.settingsBuffer = verified;
+            data.settingsDirty = false;
+            try {
+                data.identity = await ensureEscIdentity(data.meta.signature, read,
+                    (address, bytes) => serialStore.isDirectConnect
+                        ? Direct.getInstance().writeBufferToAddress(address, bytes)
+                        : FourWay.getInstance().write(address, bytes, 1500), true);
+                data.identityError = undefined;
+            } catch (error) {
+                data.identityError = error instanceof Error ? error.message : String(error);
+                throw error;
+            }
+        }
+        escStore.settingsDirty = escStore.escData.some(esc => esc.data?.settingsDirty);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logError(message);
+        toast.add({ title: 'Default config / ESC ID', description: message, color: 'red' });
+        throw error;
+    } finally {
+        escStore.isSaving = false;
+    }
     if (applyDefaultConfigModalOpen.value) {
         applyDefaultConfigModalOpen.value = false;
     }

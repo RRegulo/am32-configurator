@@ -28,3 +28,24 @@ test('legacy IDs are readable; unsupported MCU and incomplete reads never write'
  assert.equal(await ensureEscIdentity(0x0506,()=>{throw Error('unexpected read')},()=>{}),undefined);
  await assert.rejects(ensureEscIdentity(0x3506,async()=>new Uint8Array(8),()=>{throw Error('unexpected write')}),/incomplete/);
 });
+
+test('default config assigns 64-bit ID once and reads it back on both MCUs', async () => {
+ for (const signature of [0x1F06,0x3506]) {
+  const page = new Uint8Array(1024).fill(255); let writes=0;
+  const read=async(address,size)=>{assert.equal(address,0xFC00);return page.slice(0,size)};
+  const write=async(address,bytes)=>{assert.equal(address,0xFC00);assert.equal(bytes.length,24);writes++;page.set(bytes)};
+  const id=await ensureEscIdentity(signature,read,write,true);
+  assert.match(id,/^GD[0-9A-F]{12}$/);
+  assert.equal(await ensureEscIdentity(signature,read,write,true),id);
+  assert.equal(writes,1);
+  page[12]^=1;
+  await assert.rejects(ensureEscIdentity(signature,read,write,true),/not empty/);
+  assert.equal(writes,1);
+ }
+});
+
+test('failed ID write or readback cannot produce an accepted ID', async () => {
+ const blank=async(address,size)=>new Uint8Array(size).fill(255);
+ await assert.rejects(ensureEscIdentity(0x3506,blank,async()=>{},true),/verification failed/);
+ await assert.rejects(ensureEscIdentity(0x3506,blank,async()=>{throw Error('write failed')},true),/write failed/);
+});
