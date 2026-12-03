@@ -11,6 +11,8 @@ export interface McuVariant {
 }
 
 export interface McuInfo {
+    identity?: string;
+    identityError?: string;
     meta: {
         signature: number;
         input: number;

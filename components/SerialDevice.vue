@@ -1,6 +1,11 @@
 <template>
   <div class="min-w-[350px]">
     <div class="p-4 grid grid-cols-1 gap-2">
+      <template v-for="(esc, slot) in escStore.escData" :key="`identity-${slot}`">
+        <div v-if="esc.data?.identity" class="text-xs font-mono">ESC {{ slot + 1 }} · ID {{ esc.data.identity }}</div>
+        <div v-else-if="esc.data?.identityError" class="text-xs text-amber-500">ESC {{ slot + 1 }} · {{ esc.data.identityError }}</div>
+        <div v-else-if="esc.data && !esc.isError && !esc.isLoading && [0x1F06, 0x3506].includes(esc.data.meta.signature)" class="text-xs text-gray-400">ESC {{ slot + 1 }} · ID не назначен</div>
+      </template>
       <div class="flex flex-column gap-2">
         <USelectMenu v-model="serialStore.selectedDevice" class="flex-grow" :disabled="serialStore.hasConnection" :options="serialStore.pairedDevicesOptions" placeholder="Select device" />
         <USelectMenu

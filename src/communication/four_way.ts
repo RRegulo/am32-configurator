@@ -1,4 +1,5 @@
 import Flash from '../flash';
+import { ensureEscIdentity } from '../esc-identity';
 import Mcu, { type McuInfo } from '../mcu';
 import CommandQueue from '~/src/communication/commands.queue';
 import Serial from '~/src/communication/serial';
@@ -218,6 +219,14 @@ export class FourWay {
             throw new Error(e.message);
         }
 
+        try {
+            info.identity = await ensureEscIdentity(info.meta.signature,
+                (address, size) => this.readChunked(address, size, 32, 10, 1500),
+                (address, bytes) => this.write(address, bytes, 1500));
+        } catch (error) {
+            info.identityError = error instanceof Error ? error.message : String(error);
+            this.logError(info.identityError);
+        }
         return info;
     }
 

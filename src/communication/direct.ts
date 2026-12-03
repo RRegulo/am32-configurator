@@ -1,4 +1,5 @@
 import Flash from '../flash';
+import { ensureEscIdentity } from '../esc-identity';
 import Mcu from '../mcu';
 import serial from './serial';
 
@@ -148,6 +149,14 @@ export class Direct {
                         info.bootloader.version = info.settings.BOOT_LOADER_REVISION as number ?? 0;
                     }
 
+                    try {
+                        info.identity = await ensureEscIdentity(info.meta.signature,
+                            (address, size) => this.readChunked(address, size),
+                            (address, bytes) => this.writeBufferToAddress(address, bytes));
+                    } catch (error) {
+                        info.identityError = error instanceof Error ? error.message : String(error);
+                        console.error(info.identityError);
+                    }
                     return info;
                 }
             } catch (e: any) {
