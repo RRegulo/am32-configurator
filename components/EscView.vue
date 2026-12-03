@@ -46,6 +46,11 @@
             <div class="text-xs">
               <div>EEPROM: v{{ layoutVersion }}</div>
             </div>
+            <div v-if="[0x1F06, 0x3506].includes(mcu.meta.signature)" class="text-xs mt-1">
+              <div v-if="mcu.identity" class="font-mono break-all">ID: {{ mcu.identity }}</div>
+              <div v-else-if="mcu.identityError" class="text-amber-900" :title="mcu.identityError">ID: ошибка чтения или проверки</div>
+              <div v-else>ID: не назначен</div>
+            </div>
           </div>
           <div>
             <div class="font-bold">
