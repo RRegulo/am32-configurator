@@ -18,7 +18,7 @@
         variant="soft"
         icon="i-material-symbols-info"
         title="Почему не как в Betaflight"
-        description="ArduPilot не крутит моторы по MSP, поэтому для него тест идёт через MAVLink (MAV_CMD_DO_MOTOR_TEST). Мотор крутится, пока слайдер удерживается: отпустили — мотор остановился. Если связь оборвётся, полётник сам остановит мотор."
+        description="Тест ArduPilot работает через MAVLink (MAV_CMD_DO_MOTOR_TEST). После отпускания ползунка выбранный газ сохраняется. Для остановки установите 0% или нажмите «Стоп». При потере фокуса окна тест останавливается; при обрыве связи мотор остановит полётник."
       />
 
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -62,10 +62,7 @@
           v-for="n of motorCount"
           :key="n"
           class="flex flex-col gap-1"
-          @pointerup="release(n)"
-          @pointercancel="release(n)"
-          @keyup="release(n)"
-          @focusout="release(n)"
+          @pointercancel="stop"
         >
           <div class="flex justify-between text-sm">
             <span class="font-bold" :class="{ 'text-green-500': snapshot.activeMotor === n }">Мотор {{ n }}</span>
@@ -189,15 +186,6 @@ const setPercent = (n: number, value: number) => {
     emit('set-motor', n, value);
 };
 
-// hold-to-spin: letting go of the slider stops the motor
-const release = (n: number) => {
-    if (percents.value[n - 1] === 0) {
-        return;
-    }
-    resetPercents();
-    emit('set-motor', n, 0);
-};
-
 const stop = () => {
     resetPercents();
     emit('stop');
@@ -224,20 +212,18 @@ watch(() => props.snapshot.connected, (connected) => {
     }
 });
 
-// the pointer can be released outside the slider
-const onWindowPointerUp = () => {
+// Releasing a slider retains throttle; leaving the window still stops the test.
+const onWindowBlur = () => {
     if (percents.value.some(v => v > 0)) {
         stop();
     }
 };
 
 onMounted(() => {
-    window.addEventListener('pointerup', onWindowPointerUp);
-    window.addEventListener('blur', onWindowPointerUp);
+    window.addEventListener('blur', onWindowBlur);
 });
 
 onUnmounted(() => {
-    window.removeEventListener('pointerup', onWindowPointerUp);
-    window.removeEventListener('blur', onWindowPointerUp);
+    window.removeEventListener('blur', onWindowBlur);
 });
 </script>

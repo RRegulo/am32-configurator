@@ -38,8 +38,8 @@ export const DEFAULT_ESC_CONFIG: Record<string, number> = {
     CURRENT_I: 0,
     CURRENT_D: 50,
     SINUSOIDAL_STARTUP: 0,
-    SINE_MODE_RANGE: 15,
-    SINE_MODE_POWER: 6,
+    SINE_MODE_RANGE: 10,
+    SINE_MODE_POWER: 2,
     BRAKE_ON_STOP: 0, // Off
     BRAKE_ON_ZERO_THROTTLE: 0, // Off
     RC_CAR_REVERSING: 0,
