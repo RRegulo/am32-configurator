@@ -2,6 +2,7 @@ import Flash from '../flash';
 import { ensureEscIdentity } from '../esc-identity';
 import Mcu from '../mcu';
 import serial from './serial';
+import { decodeFlashRead } from './direct-response';
 
 export enum DIRECT_COMMANDS {
     cmd_SetAddress = 0xFF,
@@ -206,7 +207,12 @@ export class Direct {
             : command === DIRECT_COMMANDS.cmd_WriteFlash
                 ? 150
                 : timeout;
-        return serial.write(new Uint8Array(buffer).buffer, cmdTimeout).then(result => result?.subarray(buffer.length));
+        return serial.write(new Uint8Array(buffer).buffer, cmdTimeout).then((result) => {
+            const response = result?.subarray(buffer.length);
+            return command === DIRECT_COMMANDS.cmd_ReadFlash
+                ? decodeFlashRead(response, payload![0] || 256)
+                : response;
+        });
     }
 
     async readChunked (address: number, expected: number, chunkSize = 64) {

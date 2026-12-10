@@ -250,7 +250,7 @@ export class FourWay {
         for (let off = 0; off < bytes; off += chunkSize) {
             const n = Math.min(chunkSize, bytes - off);
             const r = await this.sendWithPromise(FOUR_WAY_COMMANDS.cmd_DeviceRead, [n === 256 ? 0 : n], address + off, retries, timeout);
-            if (!r) {
+            if (!r || r.params.length !== n) {
                 this.logError(`[eeprom] chunk read failed at 0x${(address + off).toString(16)} len=${n}`);
                 return null;
             }

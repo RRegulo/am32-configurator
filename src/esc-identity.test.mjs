@@ -19,7 +19,7 @@ test('CH32 and VK035 read existing ID; empty page never written or saved', async
   assert.equal(await ensureEscIdentity(signature,read,write),undefined);
   page.set(encodeIdentity(new Uint8Array([1,2,3,4,5,6])));
   assert.equal(await ensureEscIdentity(signature,read,write),'GD010203040506');
-  page[12]^=1;await assert.rejects(ensureEscIdentity(signature,read,write),/not empty/);
+  page[12]^=1;assert.equal(await ensureEscIdentity(signature,read,write),undefined);
  }
 });
 test('legacy IDs are readable; unsupported MCU and incomplete reads never write',async()=>{
@@ -39,8 +39,10 @@ test('default config assigns 64-bit ID once and reads it back on both MCUs', asy
   assert.equal(await ensureEscIdentity(signature,read,write,true),id);
   assert.equal(writes,1);
   page[12]^=1;
-  await assert.rejects(ensureEscIdentity(signature,read,write,true),/not empty/);
-  assert.equal(writes,1);
+  const replacement=await ensureEscIdentity(signature,read,write,true);
+  assert.match(replacement,/^GD[0-9A-F]{12}$/);
+  assert.equal(decodeIdentity(page),replacement);
+  assert.equal(writes,2);
  }
 });
 
@@ -48,4 +50,29 @@ test('failed ID write or readback cannot produce an accepted ID', async () => {
  const blank=async(address,size)=>new Uint8Array(size).fill(255);
  await assert.rejects(ensureEscIdentity(0x3506,blank,async()=>{},true),/verification failed/);
  await assert.rejects(ensureEscIdentity(0x3506,blank,async()=>{throw Error('write failed')},true),/write failed/);
+});
+
+test('CH32 checks only the physical erase page, leaving the following pages alone', async () => {
+ const memory=new Uint8Array(1024).fill(255); memory[256]=0x42;memory[1023]=0x77;
+ const reads=[];
+ const read=async(address,size)=>{reads.push(size);return memory.slice(0,size)};
+ const write=async(address,bytes)=>{memory.fill(255,0,256);memory.set(bytes)};
+ assert.match(await ensureEscIdentity(0x1F06,read,write,true),/^GD/);
+ assert.deepEqual(reads,[256,24]);
+ assert.equal(memory[256],0x42);assert.equal(memory[1023],0x77);
+});
+
+test('default config replaces invalid contents of the dedicated page on both MCUs; reads never write', async () => {
+ for(const signature of [0x1F06,0x3506])for(const fill of [0,0x42,255]) {
+  const page=new Uint8Array(signature===0x1F06?256:1024).fill(fill);let writes=0;
+  const read=async(address,size)=>page.slice(0,size);
+  const write=async(address,bytes)=>{writes++;page.fill(255);page.set(bytes)};
+  assert.equal(await ensureEscIdentity(signature,read,write),undefined);assert.equal(writes,0);
+  const id=await ensureEscIdentity(signature,read,write,true);
+  assert.equal(await ensureEscIdentity(signature,read,write,true),id);assert.equal(writes,1);
+  page[12]^=1;
+  assert.equal(await ensureEscIdentity(signature,read,write),undefined);assert.equal(writes,1);
+  const replacement=await ensureEscIdentity(signature,read,write,true);
+  assert.equal(decodeIdentity(page),replacement);assert.equal(writes,2);
+ }
 });

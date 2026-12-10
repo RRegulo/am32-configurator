@@ -1,6 +1,8 @@
 // Dedicated final 1 KiB page: not EEPROM (F000) or oscillator calibration (F800).
 export const ESC_ID_ADDRESS = 0xFC00;
 export const ESC_ID_PAGE_SIZE = 1024;
+// CH32 fast erase/program operates on 256 bytes; VK035 erases 1024 bytes.
+export const escIdentityPageSize = (signature: number) => signature === 0x1F06 ? 256 : ESC_ID_PAGE_SIZE;
 const COMMIT = [0xA5, 0x5A, 0xC3, 0x3C];
 
 export function crc32(bytes: Uint8Array): number {
@@ -42,19 +44,29 @@ export async function ensureEscIdentity(
     createIfMissing = false
 ): Promise<string | undefined> {
     if (signature !== 0x1F06 && signature !== 0x3506) return undefined;
-    const page = await read(ESC_ID_ADDRESS, ESC_ID_PAGE_SIZE);
-    if (!page || page.length !== ESC_ID_PAGE_SIZE) throw new Error('ESC ID: incomplete page read; no write performed');
+    const pageSize = escIdentityPageSize(signature);
+    const location = signature === 0x1F06 ? 'CH32 0x0800FC00' : 'VK035 0x0000FC00';
+    const readAt = async (size: number) => {
+        try { return await read(ESC_ID_ADDRESS, size); }
+        catch (error) { throw new Error(`ESC ID: ${location}, read ${size} bytes failed: ${error instanceof Error ? error.message : String(error)}`); }
+    };
+    const page = await readAt(pageSize);
+    if (!page || page.length !== pageSize) throw new Error(`ESC ID: incomplete page read at ${location}: expected ${pageSize}, received ${page?.length ?? 0}; no write performed`);
     const existing = decodeIdentity(page);
     if (existing) return existing;
-    if (!page.every(v => v === 0xFF)) throw new Error('ESC ID: reserved page is not empty or CRC is invalid; no write performed');
     if (!createIfMissing) return undefined;
+    // This erase page is reserved exclusively for identity. Default config may
+    // replace any invalid record/padding; ordinary reads never modify flash.
     const record = encodeIdentity(crypto.getRandomValues(new Uint8Array(6)));
     const id = decodeIdentity(record)!;
-    await write(ESC_ID_ADDRESS, record);
-    const readback = await read(ESC_ID_ADDRESS, record.length);
+    try { await write(ESC_ID_ADDRESS, record); }
+    catch (error) { throw new Error(`ESC ID: ${location}, write ${record.length} bytes failed: ${error instanceof Error ? error.message : String(error)}`); }
+    const readback = await readAt(record.length);
     if (!readback || readback.length !== record.length ||
         !record.every((byte, i) => byte === readback[i]) || decodeIdentity(readback) !== id) {
-        throw new Error('ESC ID: write verification failed');
+        const mismatch = readback ? record.findIndex((byte, i) => byte !== readback[i]) : -1;
+        throw new Error(`ESC ID: write verification failed at ${location}; received ${readback?.length ?? 0}/${record.length} bytes` +
+            (mismatch >= 0 ? `; offset 0x${mismatch.toString(16)} expected 0x${record[mismatch].toString(16)}, received ${readback?.[mismatch] === undefined ? 'missing' : '0x' + readback[mismatch].toString(16)}` : ''));
     }
     return id;
 }
