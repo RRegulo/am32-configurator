@@ -444,16 +444,7 @@ import Serial from '~/src/communication/serial';
 import db from '~/src/db';
 import Flash from '~/src/flash';
 import Mcu, { type EscData, type McuInfo } from '~/src/mcu';
-
-// Signature → hex filename candidates for RRegulo/esc-firmware releases.
-// The K1921VK035 asset was renamed niiet -> vk035; keep both so old releases
-// (which still ship esc-firmware-niiet.hex) and new ones (esc-firmware-vk035.hex)
-// both resolve.
-const ESC_FIRMWARE_HEX: Record<number, string[]> = {
-    0x1f06: ['esc-firmware-wch.hex'],
-    0x3506: ['esc-firmware-vk035.hex', 'esc-firmware-niiet.hex'],
-    0x0506: ['esc-firmware-vg5t.hex']
-};
+import { availableFirmwareReleases, firmwareAssetForTargets, selectAvailableRelease } from '~/src/firmware-selection';
 
 const toast = useToast();
 const serialStore = useSerialStore();
@@ -473,7 +464,6 @@ const currentTab = ref(0);
 const applyConfigFile = ref();
 
 const selectedRelease = ref('');
-const selectedAsset = ref('');
 const savingOrApplyingSelectedEscs = ref<number[]>([]);
 const isFlashingActive = computed(() => escStore.activeTarget > -1);
 
@@ -527,40 +517,26 @@ const releases = computed(() => {
 
 const isFetchingReleases = computed(() => status.value === 'pending' || firmwareIndexStatus.value === 'pending');
 
-const assets = computed(() => (releases.value?.[0]?.children.find(c => c.name === selectedRelease.value)?.files.map(f => f.name)));
-
-// Newest version first; for the same version the plain release ("2.4.0")
-// comes before its variants ("2.4.0 soft"), so it is the default choice.
-const parseReleaseName = (name: string) => {
-    const m = name.match(/^v?(\d+)\.(\d+)(?:\.(\d+))?(.*)$/i);
-    return m
-        ? { v: [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)], suffix: m[4].trim() }
-        : { v: [-1, -1, -1], suffix: name };
-};
-
-const compareReleaseNames = (a: string, b: string) => {
-    const ra = parseReleaseName(a);
-    const rb = parseReleaseName(b);
-    for (let i = 0; i < 3; i++) {
-        if (ra.v[i] !== rb.v[i]) {
-            return rb.v[i] - ra.v[i];
-        }
+const firmwareTargetSignatures = computed(() => {
+    if (serialStore.isDirectConnect) {
+        const target = escStore.firstValidEscData?.data;
+        return target ? [target.meta.signature] : [];
     }
-    if (ra.suffix === rb.suffix) {
-        return 0;
-    }
-    if (!ra.suffix) {
-        return -1;
-    }
-    if (!rb.suffix) {
-        return 1;
-    }
-    return ra.suffix.localeCompare(rb.suffix);
-};
-
-const releasesOptions = computed(() => {
-    return (releases.value?.[0]?.children.map(c => c.name) ?? []).sort(compareReleaseNames);
+    const targets = savingOrApplyingSelectedEscs.value
+        .map(n => escStore.escData[n - 1])
+        .filter(esc => esc && !esc.isError && esc.data)
+        .map(esc => esc.data!.meta.signature);
+    const fallback = escStore.firstValidEscData?.data;
+    return targets.length ? targets : fallback ? [fallback.meta.signature] : [];
 });
+const compatibleReleases = computed(() => availableFirmwareReleases(
+    releases.value?.[0]?.children ?? [], firmwareTargetSignatures.value
+));
+const releasesOptions = computed(() => compatibleReleases.value.map(release => release.name));
+const selectedAsset = computed(() => firmwareAssetForTargets(
+    compatibleReleases.value.find(release => release.name === selectedRelease.value)?.files ?? [],
+    firmwareTargetSignatures.value
+));
 
 const releaseNotes = computed<Record<string, string>>(() => {
     const map: Record<string, string> = {};
@@ -579,12 +555,8 @@ const flashTabs = computed(() => [
 ]);
 
 watch(releasesOptions, (d) => {
-    if (!selectedRelease.value && d?.length > 0) {
-        setTimeout(() => {
-            selectedRelease.value = d[0];
-        }, 200);
-    }
-});
+    selectedRelease.value = selectAvailableRelease(d, selectedRelease.value);
+}, { immediate: true, flush: 'sync' });
 
 const toggleSavingOrApplyingSelectedEsc = (n: number) => {
     if (savingOrApplyingSelectedEscs.value.includes(n)) {
@@ -602,20 +574,6 @@ watch([flashModalOpen, applyDefaultConfigModalOpen, saveConfigModalOpen, applyCo
         savingOrApplyingSelectedEscs.value = validEscEntries.value
             .filter(entry => entry.esc.data?.isSelected)
             .map(entry => entry.index + 1);
-    }
-});
-
-// Auto-select hex by MCU signature
-watchEffect(() => {
-    if (assets.value && escStore.escData.length > 0) {
-        const signature = escStore.firstValidEscData?.data.meta.signature;
-        const candidates = signature !== undefined ? ESC_FIRMWARE_HEX[signature] : undefined;
-
-        if (candidates) {
-            selectedAsset.value = candidates.find(name => assets.value!.includes(name)) ?? '';
-        } else {
-            selectedAsset.value = '';
-        }
     }
 });
 
