@@ -203,8 +203,10 @@
                     }, {
                       field: 'AUTO_ADVANCE',
                       name: 'Auto timing advance',
-                      help: 'Автоматическое опережение коммутации: подстраивается по оборотам. Ручная настройка «Timing advance» при этом игнорируется.',
-                      minFirmwareVersion: 'v2.16'
+                      help: 'Опережение коммутации меняется в зависимости от заполнения ШИМ. Пока включён автоматический режим, ручное значение Timing advance не используется.',
+                      visible: autoAdvanceSupported,
+                      checked: autoAdvanceAll,
+                      indeterminate: autoAdvanceActive && !autoAdvanceAll
                     }]"
                     :radios="[{
                       field: 'VARIABLE_PWM_FREQUENCY',
@@ -252,7 +254,7 @@
                       :offset="-10"
                       unit="°"
                       help="Опережение коммутации. Больше опережения — больше мощности на высоких оборотах, но выше ток и нагрев. Если мотор гудит или перегревается — уменьшите. При включённом «Auto timing advance» игнорируется."
-                      :disabled="(v: number) => escStore.firstValidEscData?.data.settings.AUTO_ADVANCE === 1"
+                      :disabled="autoAdvanceActive"
                       @change="onSettingsChange"
                     />
                     <SettingField
@@ -267,7 +269,7 @@
                       :display-factor="7.5"
                       unit="°"
                       help="Опережение коммутации. Больше опережения — больше мощности на высоких оборотах, но выше ток и нагрев. Если мотор гудит или перегревается — уменьшите. При включённом «Auto timing advance» игнорируется."
-                      :disabled="(v: number) => escStore.firstValidEscData?.data.settings.AUTO_ADVANCE === 1"
+                      :disabled="autoAdvanceActive"
                       @change="onSettingsChange"
                     />
                     <SettingField
@@ -756,9 +758,15 @@
 </template>
 <script setup lang="ts">
 import type { EepromLayoutKeys } from '~/src/eeprom';
+import { supportsAutoAdvance } from '~/src/auto-advance';
 
 const serialStore = useSerialStore();
 const escStore = useEscStore();
+const autoAdvanceSupported = computed(() => escStore.selectedEscInfo.length > 0 &&
+    escStore.selectedEscInfo.every(supportsAutoAdvance));
+const autoAdvanceActive = computed(() => escStore.selectedEscInfo.some(esc =>
+    supportsAutoAdvance(esc) && esc.settings.AUTO_ADVANCE === 1));
+const autoAdvanceAll = computed(() => escStore.selectedEscInfo.every(esc => esc.settings.AUTO_ADVANCE === 1));
 
 // Гайд ArduPilot показываем только когда подключён полётник на ArduPilot.
 const isArduPilot = computed(() => serialStore.mspData.type === 'ardu');

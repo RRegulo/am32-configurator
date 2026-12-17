@@ -5,8 +5,15 @@
     </div>
     <div class="flex">
       <div v-if="filteredSwitches.length > 0 || filteredRadios.length > 0" class="p-4">
-        <div v-for="{ field, name, help, setValue } of filteredSwitches" :key="field" class="flex items-center gap-1">
-          <UCheckbox v-model="boolModel(field, setValue).value" :label="name" />
+        <div v-for="{ field, name, help, setValue, checked, indeterminate } of filteredSwitches" :key="field" class="flex items-center gap-1">
+          <UCheckbox
+            v-if="checked !== undefined"
+            :model-value="checked"
+            :indeterminate="indeterminate"
+            :label="name"
+            @update:model-value="emits('change', { field, value: $event ? 1 : 0 })"
+          />
+          <UCheckbox v-else v-model="boolModel(field, setValue).value" :label="name" />
           <UTooltip v-if="help" :text="help" :popper="{ placement: 'right' }">
             <UIcon name="i-material-symbols-help-outline" class="text-blue-500 text-lg" />
           </UTooltip>
@@ -41,6 +48,9 @@ import type { EepromLayoutKeys } from '~/src/eeprom';
 const escStore = useEscStore();
 
 interface SwitchType {
+  visible?: boolean;
+  checked?: boolean;
+  indeterminate?: boolean;
   field: EepromLayoutKeys;
   name: string;
   help?: string;
@@ -85,7 +95,8 @@ const props = withDefaults(defineProps<SettingFieldGroupProps>(), {
 const semverFirmwareVersion = props.firmwareVersion?.replace(/(v[0-9]+)\.0?([0-9])/i, '$1.$2') ?? '0.0';
 
 const filteredSwitches = computed(() => props.switches
-    .filter(s => (!s.minEepromVersion || props.eepromVersion >= s.minEepromVersion) &&
+    .filter(s => s.visible !== false &&
+                (!s.minEepromVersion || props.eepromVersion >= s.minEepromVersion) &&
                 (!s.maxEepromVersion || props.eepromVersion <= s.maxEepromVersion) &&
                 (!s.minFirmwareVersion || compare(coerce(semverFirmwareVersion)!, coerce(s.minFirmwareVersion)!) >= 0) &&
                 (!s.maxFirmwareVersion || compare(coerce(semverFirmwareVersion)!, coerce(s.maxFirmwareVersion)!) <= 0))
