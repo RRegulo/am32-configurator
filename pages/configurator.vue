@@ -203,7 +203,7 @@
                     }, {
                       field: 'AUTO_ADVANCE',
                       name: 'Auto timing advance',
-                      help: 'Опережение коммутации меняется в зависимости от заполнения ШИМ. Пока включён автоматический режим, ручное значение Timing advance не используется.',
+                      help: 'Базовый угол опережения зависит от заполнения ШИМ. Ручная настройка Timing advance отключается. В Regulo 2.4.x можно одновременно включить Demag compensation.',
                       visible: autoAdvanceSupported,
                       checked: autoAdvanceAll,
                       indeterminate: autoAdvanceActive && !autoAdvanceAll
@@ -225,7 +225,7 @@
                     }, {
                       field: 'DEMAG_COMPENSATION',
                       name: 'Demag compensation',
-                      help: 'Компенсация размагничивания (по схеме Bluejay): при большой нагрузке учитывает задержку перехода через ноль после коммутации и снижает риск срыва (desync). Low — мягче, High — сильнее. Доступно с прошивки 2.4.',
+                      help: 'В Regulo 2.4.x при затяжном размагничивании Demag может временно увеличить угол опережения. Работает и с ручным углом, и с Auto timing advance. В режиме High ограничение мощности срабатывает раньше, чем в Low.',
                       minFirmwareVersion: 'v2.4',
                       values: [{
                         name: 'Off',

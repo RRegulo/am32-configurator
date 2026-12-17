@@ -59,8 +59,13 @@ async function render (selected, first = selected[0]) {
     app.component('UTabs', (_, { slots }) => slots.settings());
     const controls = {};
     app.component('UCheckbox', props => { controls[props.label] = props; });
+    app.component('URadioGroup', props => {
+        if (props.options.map(option => option.label).join() === 'Off,Low,High') {
+            controls.demag = props;
+        }
+    });
     app.component('SettingField', props => { controls[props.field] = props; });
-    for (const name of ['EscView', 'UTooltip', 'UIcon', 'URadioGroup', 'RpmCalculator', 'ArduPilotGuide', 'UCard']) {
+    for (const name of ['EscView', 'UTooltip', 'UIcon', 'RpmCalculator', 'ArduPilotGuide', 'UCard']) {
         app.component(name, () => null);
     }
     await renderToString(app);
@@ -100,6 +105,25 @@ test('selection controls visibility, mixed values, manual timing and EEPROM byte
         assert.equal(controls['Auto timing advance']['model-value'], enabled);
         assert.equal(controls.TIMING_ADVANCE.disabled, enabled);
         assert.equal(first.settingsDirty, false);
+    }
+});
+
+test('Auto timing and Demag can be changed independently and saved together', async () => {
+    const esc = device(0x1F06);
+    esc.settings.DEMAG_COMPENSATION = 0;
+    for (const level of [1, 2, 0]) {
+        const controls = await render([esc]);
+        controls['Auto timing advance']['onUpdate:modelValue'](true);
+        controls.demag['onUpdate:modelValue'](level);
+        const saved = encode(esc.settings, 4);
+        assert.equal(saved[47], 1);
+        assert.equal(saved[49], level);
+        esc.settings = decode(saved, 4);
+        const restored = await render([esc]);
+        assert.equal(restored['Auto timing advance']['model-value'], true);
+        assert.equal(restored.demag.modelValue, level);
+        restored['Auto timing advance']['onUpdate:modelValue'](false);
+        assert.equal(encode(esc.settings, 4)[49], level);
     }
 });
 
