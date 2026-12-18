@@ -25,7 +25,7 @@ export const DEFAULT_ESC_CONFIG: Record<string, number> = {
     MOTOR_KV: 55, // 2220 (raw = (2220 - 20) / 40 = 55)
     MOTOR_POLES: 14,
     BEEP_VOLUME: 5,
-    PWM_FREQUENCY: 24, // 24kHz - 48kHz
+    PWM_FREQUENCY: 24,
     MAX_RAMP: 16, // 16.0% duty cycle per ms
     MINIMUM_DUTY_CYCLE: 2, // 2%
     MAXIMUM_DUTY_CYCLE: 100, // 100% (no throttle limit)
@@ -64,16 +64,18 @@ export const MCU_DEFAULT_OVERRIDES: Record<number, Record<string, number>> = {
     }
 };
 
-export function getDefaultEscConfig (signature?: number): Record<string, number> {
+export function getDefaultEscConfig (signature?: number, board?: string | null): Record<string, number> {
     return {
         ...DEFAULT_ESC_CONFIG,
-        ...(signature !== undefined ? MCU_DEFAULT_OVERRIDES[signature] ?? {} : {})
+        ...(signature !== undefined ? MCU_DEFAULT_OVERRIDES[signature] ?? {} : {}),
+        // The bootloader encodes 100 A as 10A in the board descriptor.
+        ...(/^GD[SNGV]10A(?:08|12)SS(?:V\d+)?$/i.test(board?.trim() ?? '') ? { PWM_FREQUENCY: 20 } : {})
     };
 }
 
 export function applyDefaultEscConfig (escList: any[]) {
     for (const esc of escList) {
-        const config = getDefaultEscConfig(esc.meta?.signature);
+        const config = getDefaultEscConfig(esc.meta?.signature, esc.meta?.am32?.fileName);
         Object.keys(config).forEach((key) => {
             esc.settings[key] = config[key];
         });
