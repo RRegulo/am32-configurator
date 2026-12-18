@@ -50,7 +50,7 @@ export const DEFAULT_ESC_CONFIG: Record<string, number> = {
     MAXIMUM_RPM: 50, // 10000 rpm
     MINIMUM_RPM: 5, // 1000 rpm
     SERVO_LOW_THRESHOLD: 128, // (1006 - 750) / 2 = 128
-    SERVO_HIGH_THRESHOLD: 128, // (2006 - 1750) / 2 = 128
+    SERVO_HIGH_THRESHOLD: 100, // (1950 - 1750) / 2 = 100
     SERVO_NEUTRAL: 128, // (1502 - 1374) / 1 = 128
     SERVO_DEAD_BAND: 50
 };
