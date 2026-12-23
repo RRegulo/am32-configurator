@@ -1,3 +1,4 @@
+import { enforceCurrentLimit } from '~/src/settings-v25';
 import Flash from '../flash';
 import { ensureEscIdentity } from '../esc-identity';
 import Mcu, { type McuInfo } from '../mcu';
@@ -189,6 +190,7 @@ export class FourWay {
             }
             mcu.getInfo().settings = bufferToSettings(settingsArray, settingsArray[1]);
             mcu.getInfo().settingsBuffer = settingsArray;
+            enforceCurrentLimit(mcu.getInfo());
 
             // Override NAME with our custom brand name
             try {
@@ -453,6 +455,7 @@ export class FourWay {
         const flash = await this.sendWithPromise(FOUR_WAY_COMMANDS.cmd_DeviceInitFlash, [target]);
 
         if (flash) {
+            enforceCurrentLimit(esc);
             const newSettingsArray = objectToSettingsArray(esc.settings, esc.settings.LAYOUT_REVISION as number);
             if (newSettingsArray.length !== esc.settingsBuffer.length) {
                 throw new Error('settings length mismatch');

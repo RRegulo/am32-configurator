@@ -441,7 +441,7 @@
 
 <script setup lang="ts">
 
-import { BIN_SIZE, importConfigBytes, legacyLevels, usesNewDemag } from '~/src/settings-v25';
+import { enforceCurrentLimit, isMultirotor, BIN_SIZE, importConfigBytes, legacyLevels, usesNewDemag } from '~/src/settings-v25';
 import commandsQueue from '~/src/communication/commands.queue';
 import { DIRECT_COMMANDS, Direct } from '~/src/communication/direct';
 import { FOUR_WAY_COMMANDS, FourWay } from '~/src/communication/four_way';
@@ -883,6 +883,7 @@ const writeConfig = async (only?: number[]) => {
     } else if (serialStore.isDirectConnect && escStore.firstValidEscData) {
         const data = escStore.firstValidEscData.data;
         const mcu = new Mcu(data.meta.signature);
+        enforceCurrentLimit(data);
         const bytes = objectToSettingsArray(data.settings, data.settings.LAYOUT_REVISION as number);
         await Direct.getInstance().writeChunked(mcu.getEepromOffset(), bytes);
         data.settingsDirty = false;
@@ -1248,11 +1249,13 @@ const applyDefaultConfig = async () => {
 
 const downloadEscConfig = () => {
     for (const n of savingOrApplyingSelectedEscs.value) {
-        const settingsBuffer = escStore.escData[n - 1]?.data?.settingsBuffer;
-        if (!settingsBuffer) {
+        const data = escStore.escData[n - 1]?.data;
+        if (!data?.settingsBuffer) {
             continue;
         }
-        const blob = new Blob([settingsBuffer.slice(0, BIN_SIZE).buffer as ArrayBuffer], {
+        const bytes = data.settingsBuffer.slice(0, BIN_SIZE);
+        if (isMultirotor(data)) bytes[44] = 0;
+        const blob = new Blob([bytes.buffer as ArrayBuffer], {
             type: 'application/octet-stream'
         });
         const link = document.createElement('a');
@@ -1287,6 +1290,7 @@ const applyConfig = async () => {
         });
         targets.forEach((data, i) => {
             data.settings = configs[i];
+            enforceCurrentLimit(data);
             data.settingsDirty = true;
         });
         await writeConfig(slots);

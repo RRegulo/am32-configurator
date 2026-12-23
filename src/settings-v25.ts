@@ -1,4 +1,18 @@
 import type { McuSettings } from './eeprom';
+import type { McuInfo } from './mcu';
+
+// Bootloader descriptor: GD + MCU + current + cells + S/M + optional revision.
+export function isMultirotor (esc: McuInfo) {
+    return /^GD[A-Z]\d{2}A\d{2}SM/i.test(esc.meta.am32?.fileName?.trim() ?? '');
+}
+
+export function enforceCurrentLimit (esc: McuInfo) {
+    if (isMultirotor(esc) && esc.settings.CURRENT_LIMIT !== 0) {
+        esc.settings.CURRENT_LIMIT = 0;
+        // Never queue a blank device for a write on an unrelated Save.
+        if (esc.settings.LAYOUT_REVISION === 4) esc.settingsDirty = true;
+    }
+}
 
 export const BIN_SIZE = 184;
 

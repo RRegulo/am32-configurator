@@ -419,7 +419,16 @@
                       show-value
                       @change="onSettingsChange"
                     />
+                    <div v-if="currentLimitLocked" class="text-sm">
+                      <div>Current limit</div>
+                      <div class="mt-1 text-gray-400">Отключён для мультироторных ESC</div>
+                      <div v-if="escStore.selectedEscInfo.some(esc => isMultirotor(esc) && esc.settingsBuffer[44] !== 0)" class="text-amber-400">
+                        Нажмите Save, чтобы записать 0 А.
+                      </div>
+                      <div v-if="escStore.selectedEscInfo.some(esc => !isMultirotor(esc))">Для изменения лимита выберите одномоторные ESC отдельно.</div>
+                    </div>
                     <SettingField
+                      v-else
                       :esc-info="escStore.selectedEscInfo"
                       field="CURRENT_LIMIT"
                       name="Current limit"
@@ -468,7 +477,7 @@
                     />
                   </SettingFieldGroup>
                   <SettingFieldGroup
-                    v-if="isInEEpromVersion(layoutVersion, 3)"
+                    v-if="!currentLimitLocked && isInEEpromVersion(layoutVersion, 3)"
                     title="Current control"
                     :cols="3"
                     :class="{
@@ -748,11 +757,12 @@
 </template>
 <script setup lang="ts">
 import type { EepromLayoutKeys } from '~/src/eeprom';
-import { legacyLevels, newLevels, newDemagSettings, validMotorPoles } from '~/src/settings-v25';
+import { isMultirotor, legacyLevels, newLevels, newDemagSettings, validMotorPoles } from '~/src/settings-v25';
 import { supportsAutoAdvance } from '~/src/auto-advance';
 
 const serialStore = useSerialStore();
 const escStore = useEscStore();
+const currentLimitLocked = computed(() => escStore.selectedEscInfo.some(isMultirotor));
 const demagRadios = computed(() => {
     const selected = escStore.selectedEscInfo;
     if (!selected.length) return [];
@@ -944,6 +954,7 @@ const validateDutyLimits = (settings: { MINIMUM_DUTY_CYCLE?: number, MAXIMUM_DUT
 };
 
 const onSettingsChange = ({ field, value, individual }: { field: EepromLayoutKeys, value: number | number[], individual?: number }) => {
+    if (field === 'CURRENT_LIMIT' && currentLimitLocked.value) return;
     if (field === 'MOTOR_POLES' && !validMotorPoles(Number(value))) return;
     if (individual !== undefined) {
         const esc = escStore.selectedEscInfo[individual];

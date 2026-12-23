@@ -10,10 +10,10 @@ const index = JSON.parse(readFileSync(new URL('../public/firmware/index.json', i
 
 test('bundled releases show only matching HEX images, newest first for each MCU', () => {
     const ch32 = availableFirmwareReleases(index.releases, [0x1F06]);
-    assert.equal(ch32[0].name, '2.4.0');
+    assert.equal(ch32[0].name, '2.5.0');
     assert.ok(!ch32.some(release => release.name === '2.4.1'));
     assert.ok(ch32.every(release => release.files.some(file => file.name === 'esc-firmware-wch.hex')));
-    assert.equal(availableFirmwareReleases(index.releases, [0x3506])[0].name, '2.4.1');
+    assert.equal(availableFirmwareReleases(index.releases, [0x3506])[0].name, '2.5.0');
     assert.equal(availableFirmwareReleases(index.releases, [0x0506])[0].name, '2.4.0');
     assert.deepEqual(availableFirmwareReleases(index.releases, [0xFFFF]), []);
     assert.deepEqual(availableFirmwareReleases(index.releases, []), []);
@@ -56,21 +56,21 @@ test('actual modal reactively resets an incompatible version and follows selecte
         { data: { meta: { signature: 0x3506 } }, isError: false }
     ];
     slots.value = [1];
-    assert.equal(releasesOptions.value[0], '2.4.0');
-    assert.equal(selectedRelease.value, '2.4.0');
+    assert.equal(releasesOptions.value[0], '2.5.0');
+    assert.equal(selectedRelease.value, '2.5.0');
     assert.equal(selectedAsset.value, 'esc-firmware-wch.hex');
     slots.value = [2];
-    assert.equal(releasesOptions.value[0], '2.4.1');
+    assert.equal(releasesOptions.value[0], '2.5.0');
     selectedRelease.value = '2.4.1';
     assert.equal(selectedAsset.value, 'esc-firmware-vk035.hex');
     slots.value = [1];
-    assert.equal(selectedRelease.value, '2.4.0');
+    assert.equal(selectedRelease.value, '2.5.0');
     assert.equal(selectedAsset.value, 'esc-firmware-wch.hex');
     slots.value = [1, 2];
     assert.equal(releasesOptions.value.length, 0);
     assert.equal(selectedRelease.value, '');
     assert.equal(selectedAsset.value, '');
     serialStore.isDirectConnect = true;
-    assert.equal(releasesOptions.value[0], '2.4.0');
+    assert.equal(releasesOptions.value[0], '2.5.0');
     assert.equal(selectedAsset.value, 'esc-firmware-wch.hex');
 });

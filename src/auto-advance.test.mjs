@@ -296,3 +296,30 @@ test('Regulo 2.5.0: Auto timing advance toggles only byte 47 on all three MCUs',
         }
     }
 });
+test('4-in-1 locks byte 44 on read and import, single ESCs stay editable', async () => {
+    for (const board of ['GDG08A12SMV1', 'GDN08A12SMV1', 'GDS08A12SM', 'GDS08A12SMV1']) {
+        const esc = device(0x3506, 5);
+        esc.meta.am32 = { fileName: board };
+        const bytes = image(5);
+        bytes[44] = 50;
+        esc.settingsBuffer = bytes;
+        esc.settings = decode(bytes, 4);
+        v25.enforceCurrentLimit(esc);
+        assert.equal(esc.settingsDirty, true);
+        assert.equal(bytes[44], 50);
+        const controls = await render([esc]);
+        assert.equal(controls.CURRENT_LIMIT, undefined);
+        esc.settings = decode(v25.importConfigBytes(bytes.slice(0, 184), bytes), 4);
+        v25.enforceCurrentLimit(esc);
+        const expected = bytes.slice();
+        expected[44] = 0;
+        assert.deepEqual(encode(esc.settings, 4), expected);
+        const single = device(0x3506, 5);
+        single.meta.am32 = { fileName: board.replace('SM', 'SS') };
+        single.settings.CURRENT_LIMIT = 42;
+        v25.enforceCurrentLimit(single);
+        assert.equal(single.settings.CURRENT_LIMIT, 42);
+        assert.ok((await render([single])).CURRENT_LIMIT);
+        assert.equal((await render([single, esc])).CURRENT_LIMIT, undefined);
+    }
+});

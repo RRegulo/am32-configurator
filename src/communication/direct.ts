@@ -1,3 +1,4 @@
+import { enforceCurrentLimit } from '~/src/settings-v25';
 import Flash from '../flash';
 import { ensureEscIdentity } from '../esc-identity';
 import Mcu from '../mcu';
@@ -140,6 +141,7 @@ export class Direct {
                     if (settingsArray.length !== Mcu.LAYOUT_SIZE) throw new Error('Incomplete EEPROM read');
                     info.settings = bufferToSettings(settingsArray, settingsArray[1]);
                     info.settingsBuffer = settingsArray;
+                    enforceCurrentLimit(info);
 
                     const [valid, pin] = Mcu.parseBootLoaderPin(info.bootloader.input);
 
