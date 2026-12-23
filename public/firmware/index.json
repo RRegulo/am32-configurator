@@ -1,18 +1,18 @@
 {
-  "generated": "2026-12-23T16:48:00.000Z",
+  "generated": "2026-12-23T16:56:34Z",
   "releases": [
     {
       "name": "2.5.0",
       "prerelease": false,
-      "note": "CH32V203 и ВК035. Для ВК035 только версия 2FET с драйвером FD6288 и конденсатором 100 нФ (DMA). Новый Demag, синусоидальный старт и поддержка до 254 полюсов.",
+      "note": "CH32V203 и ВК035 (2FET). Обе прошивки поддерживают адаптивную подзарядку bootstrap через DMA. Для ВК035 — драйвер FD6288 и конденсатор 100 нФ. Новый Demag, синусоидальный старт и поддержка до 254 полюсов.",
       "files": [
         {
           "name": "esc-firmware-wch.hex",
-          "url": "firmware/2.5.0/esc-firmware-wch.hex"
+          "url": "firmware/2.5.0/esc-firmware-wch.hex?v=3158fa027ff2"
         },
         {
           "name": "esc-firmware-vk035.hex",
-          "url": "firmware/2.5.0/esc-firmware-vk035.hex"
+          "url": "firmware/2.5.0/esc-firmware-vk035.hex?v=7f7a5980cb22"
         }
       ]
     },
