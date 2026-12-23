@@ -153,7 +153,7 @@
                       </div>
                     </template>
                   </USelectMenu>
-                  <div v-if="selectedAsset" class="text-sm text-gray-400">
+                  <div v-if="selectedAsset && selectedRelease !== '2.5.0'" class="text-sm text-gray-400">
                     Firmware: <span class="text-green-400">{{ selectedAsset }}</span>
                     <UBadge
                       v-if="releaseNotes[selectedRelease]"
@@ -165,7 +165,7 @@
                       {{ releaseNotes[selectedRelease] }}
                     </UBadge>
                   </div>
-                  <div v-else-if="!isFetchingReleases" class="text-sm text-red-400">
+                  <div v-else-if="!selectedAsset && !isFetchingReleases" class="text-sm text-red-400">
                     No firmware found for this device
                   </div>
                 </div>
