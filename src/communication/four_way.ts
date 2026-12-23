@@ -154,8 +154,6 @@ export class FourWay {
     } */
 
     async getInfo (target: number, initRetries = 2) {
-        const logStore = useLogStore();
-
         const flash = await this.initFlash(target, initRetries);
         const info = Flash.getInfo(flash!);
         const mcu = new Mcu(info.meta.signature);
@@ -186,10 +184,10 @@ export class FourWay {
             mcu.getInfo().layoutSize = Mcu!.LAYOUT_SIZE;
 
             const settingsArray = await this.readChunked(eepromOffset, mcu.getInfo().layoutSize, 32, 10, 1500);
-            if (!settingsArray) {
+            if (settingsArray?.length !== Mcu.LAYOUT_SIZE) {
                 throw new Error('EEPROM read failed');
             }
-            mcu.getInfo().settings = bufferToSettings(settingsArray, info.settings.LAYOUT_REVISION as number);
+            mcu.getInfo().settings = bufferToSettings(settingsArray, settingsArray[1]);
             mcu.getInfo().settingsBuffer = settingsArray;
 
             // Override NAME with our custom brand name
@@ -206,13 +204,6 @@ export class FourWay {
                 mcu.getInfo().bootloader.valid = true;
                 mcu.getInfo().bootloader.pin = pin;
                 mcu.getInfo().bootloader.version = info.settings.BOOT_LOADER_REVISION as number ?? 0;
-            }
-
-            if (mcu.getInfo().bootloader.version === 0xFF) {
-                logStore.logWarning('Bootloader version unset, setting to 1');
-                info.settings.BOOT_LOADER_REVISION = 1;
-                await this.writeSettings(target, mcu.getInfo());
-                mcu.getInfo().bootloader.version = 1;
             }
         } catch (e: any) {
             console.error(e);
@@ -478,10 +469,10 @@ export class FourWay {
                 // Read back in chunks: the FC/bootloader path drops large single reads.
                 const readbackSettings = await this.readChunked(mcu.getEepromOffset(), Mcu.LAYOUT_SIZE, 32, 10, 1500);
 
-                if (readbackSettings) {
+                if (readbackSettings && readbackSettings.length === newSettingsArray.length && compare(readbackSettings, newSettingsArray)) {
                     this.log('Successful wrote settings to ESC #' + (target + 1));
                 } else {
-                    this.logError('Settings read-back failed');
+                    throw new Error('Settings read-back failed');
                 }
             }
 

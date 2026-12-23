@@ -56,7 +56,7 @@
               size="2xs"
               :disabled="!isAnySettingsDirty || escStore.isSaving"
               :loading="escStore.isSaving"
-              @click="writeConfig"
+              @click="writeConfig()"
             >
               Save
             </UButton>
@@ -351,7 +351,13 @@
           </template>
           <div>
             <div class="flex flex-col gap-2">
-              <UInput ref="applyConfigFile" type="file" color="primary" variant="outline" placeholder=".bin" />
+              <UInput ref="applyConfigFile" type="file" accept=".bin" color="primary" variant="outline" placeholder=".bin" @change="resetDemagChoice" />
+              <div v-if="needsLegacyDemag" class="space-y-2">
+                <p class="text-sm text-amber-400">
+                  Уровни Demag в файле 2.5+ несовместимы со старой прошивкой. Выберите значение для ESC со старой прошивкой и нажмите Apply.
+                </p>
+                <USelect v-model="legacyDemag" :options="legacyLevels" placeholder="Demag compensation" />
+              </div>
               <div class="text-center">
                 Select ESC(s) to apply:
               </div>
@@ -435,6 +441,7 @@
 
 <script setup lang="ts">
 
+import { BIN_SIZE, importConfigBytes, legacyLevels, usesNewDemag } from '~/src/settings-v25';
 import commandsQueue from '~/src/communication/commands.queue';
 import { DIRECT_COMMANDS, Direct } from '~/src/communication/direct';
 import { FOUR_WAY_COMMANDS, FourWay } from '~/src/communication/four_way';
@@ -462,6 +469,13 @@ const eraseFirmwareModalOpen = ref(false);
 const fileInput = ref<File | null>(null);
 const currentTab = ref(0);
 const applyConfigFile = ref();
+const needsLegacyDemag = ref(false);
+const legacyDemag = ref('');
+const resetDemagChoice = () => {
+    needsLegacyDemag.value = false;
+    legacyDemag.value = '';
+};
+watch(applyConfigModalOpen, resetDemagChoice);
 
 const selectedRelease = ref('');
 const savingOrApplyingSelectedEscs = ref<number[]>([]);
@@ -841,53 +855,18 @@ const connectToEsc = async () => {
         toast.add({
             title: 'Error',
             color: 'red',
-            description: 'Found empty settings, flashing default settings now!'
-        });
-
-        savingOrApplyingSelectedEscs.value = emptySettingsEscNumbers;
-
-        await applyDefaultConfig();
-    }
-
-    let needToSave = false;
-
-    for (const esc of escStore.escData) {
-        if (!esc.data) {
-            continue;
-        }
-        const firmwareVersion = `${esc.data.settings.MAIN_REVISION}.${esc.data.settings.SUB_REVISION}`;
-        if (firmwareVersion.endsWith('2.19')) {
-            if (esc.data.settings.TIMING_ADVANCE as number < 10) {
-                needToSave = true;
-                for (let i = 0; i < escStore.escData.length; ++i) {
-                    const data = escStore.escData[i].data;
-                    if (!data) {
-                        continue;
-                    }
-                    data.settingsDirty = true;
-                    data.settings.TIMING_ADVANCE = 16;
-                }
-            }
-        }
-    }
-
-    if (needToSave) {
-        await writeConfig();
-        toast.add({
-            title: 'Info',
-            color: 'blue',
-            description: 'Eeprom upgraded. Adjusted settings, saved and applied!'
+            description: 'Пустая EEPROM. Для записи настроек используйте Send default config.'
         });
     }
 };
 
-const writeConfig = async () => {
+const writeConfig = async (only?: number[]) => {
     if (serialStore.isFourWay) {
         escStore.isSaving = true;
 
         for (let i = 0; i < escStore.escData.length; ++i) {
             const data = escStore.escData[i]?.data;
-            if (!escStore.escData[i].isError && data && data.settingsDirty) {
+            if ((!only || only.includes(i + 1)) && !escStore.escData[i].isError && data && data.settingsDirty) {
                 const result = await FourWay.getInstance().writeSettings(i, data).catch((err) => {
                     logError(`Error writing settings to ESC #${i + 1}: ${err.message}`);
                     escStore.escData[i].isError = true;
@@ -900,12 +879,14 @@ const writeConfig = async () => {
             }
         }
         escStore.isSaving = false;
-        escStore.settingsDirty = false;
+        escStore.settingsDirty = isAnySettingsDirty.value;
     } else if (serialStore.isDirectConnect && escStore.firstValidEscData) {
-        const mcu = new Mcu(escStore.firstValidEscData.data.meta.signature);
-        await Direct.getInstance().writeChunked(mcu.getEepromOffset(), objectToSettingsArray(escStore.firstValidEscData.data.settings, escStore.firstValidEscData?.data.settings.LAYOUT_REVISION as number));
-        escStore.firstValidEscData.data.settingsDirty = false;
-        escStore.firstValidEscData.data.settingsBuffer = objectToSettingsArray(escStore.firstValidEscData.data.settings, escStore.firstValidEscData?.data.settings.LAYOUT_REVISION as number);
+        const data = escStore.firstValidEscData.data;
+        const mcu = new Mcu(data.meta.signature);
+        const bytes = objectToSettingsArray(data.settings, data.settings.LAYOUT_REVISION as number);
+        await Direct.getInstance().writeChunked(mcu.getEepromOffset(), bytes);
+        data.settingsDirty = false;
+        data.settingsBuffer = bytes;
     }
 };
 
@@ -1271,7 +1252,7 @@ const downloadEscConfig = () => {
         if (!settingsBuffer) {
             continue;
         }
-        const blob = new Blob([settingsBuffer.buffer as ArrayBuffer], {
+        const blob = new Blob([settingsBuffer.slice(0, BIN_SIZE).buffer as ArrayBuffer], {
             type: 'application/octet-stream'
         });
         const link = document.createElement('a');
@@ -1283,27 +1264,36 @@ const downloadEscConfig = () => {
 };
 
 const applyConfig = async () => {
-    if (applyConfigFile.value.input.files.length === 1) {
-        const file: File = applyConfigFile.value.input.files[0];
-        if (file) {
-            const buffer = new Uint8Array(await file.arrayBuffer());
-            const settings = bufferToSettings(buffer, escStore.firstValidEscData?.data.settings.LAYOUT_REVISION as number);
-
-            for (const n of savingOrApplyingSelectedEscs.value) {
-                const data = escStore.escData[n - 1]?.data;
-                if (!data) {
-                    continue;
-                }
-                data.settings = settings;
-                data.settingsDirty = true;
-            }
-
-            await writeConfig();
+    const file: File | undefined = applyConfigFile.value?.input.files[0];
+    if (!file) return;
+    try {
+        const buffer = new Uint8Array(await file.arrayBuffer());
+        const slots = [...savingOrApplyingSelectedEscs.value];
+        const targets = slots.map((n) => {
+            const entry = escStore.escData[n - 1];
+            if (!entry?.data || entry.isError) throw new Error(`ESC #${n} недоступен`);
+            return entry.data;
+        });
+        const downgrade = usesNewDemag(buffer[3], buffer[4]) &&
+            targets.some(({ settingsBuffer: b }) => !usesNewDemag(b[3], b[4]));
+        if (downgrade && !legacyLevels.includes(legacyDemag.value)) {
+            needsLegacyDemag.value = true;
+            return;
         }
-
-        if (applyConfigFile.value) {
-            applyConfigFile.value.input.value = '';
-        }
+        // Validate all targets before touching any of their settings.
+        const configs = targets.map((data) => {
+            const bytes = importConfigBytes(buffer, data.settingsBuffer, legacyLevels.indexOf(legacyDemag.value));
+            return bufferToSettings(bytes, bytes[1]);
+        });
+        targets.forEach((data, i) => {
+            data.settings = configs[i];
+            data.settingsDirty = true;
+        });
+        await writeConfig(slots);
+        if (targets.some(data => data.settingsDirty)) throw new Error('Ошибка записи. Проверьте журнал ESC.');
+        applyConfigModalOpen.value = false;
+    } catch (error) {
+        toast.add({ title: 'Apply ESC config', color: 'red', description: error instanceof Error ? error.message : String(error) });
     }
 };
 </script>

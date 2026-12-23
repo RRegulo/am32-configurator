@@ -89,6 +89,7 @@
   </UCard>
 </template>
 <script setup lang="ts">
+import { polePairs as countPairs } from '~/src/settings-v25';
 interface RpmCalculatorProps {
     minimumRpm?: number;
     maximumRpm?: number;
@@ -139,7 +140,7 @@ const voltageInput = computed({
 });
 
 const motorKvValue = computed(() => (props.motorKv ?? 0) * 40 + 20);
-const polePairs = computed(() => Math.max(1, (props.motorPoles ?? 14) / 2));
+const polePairs = computed(() => countPairs(props.motorPoles));
 const minimumRpmValue = computed(() => (props.minimumRpm ?? 0) * 200);
 const maximumRpmValue = computed(() => (props.maximumRpm ?? 0) * 200);
 const driveByRpmEnabled = computed(() => (props.driveByRpm ?? 0) === 1);

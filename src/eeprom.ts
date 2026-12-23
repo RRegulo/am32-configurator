@@ -221,7 +221,7 @@ export const EepromLayout = {
         offset: 0x30,
         size: 1
     },
-    // 0 = off, 1 = low, 2 = high (blank 0xFF is treated as off by the firmware)
+    // Regulo 2.4 uses levels 0–2, 2.5+ uses 0–4.
     DEMAG_COMPENSATION: {
         offset: 0x31,
         size: 1
@@ -232,7 +232,11 @@ export const EepromLayout = {
     },
     CAN_SETTINGS: {
         offset: 0xB0,
-        size: 16
+        size: 8
+    },
+    RESERVED: {
+        offset: 0xB8,
+        size: 8
     }
 };
 

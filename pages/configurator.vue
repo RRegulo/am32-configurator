@@ -203,7 +203,7 @@
                     }, {
                       field: 'AUTO_ADVANCE',
                       name: 'Auto timing advance',
-                      help: 'Базовый угол опережения зависит от заполнения ШИМ. Ручная настройка Timing advance отключается. В Regulo 2.4.x можно одновременно включить Demag compensation.',
+                      help: 'Базовый угол опережения зависит от заполнения ШИМ. Ручная настройка Timing advance отключается. В Regulo с версии 2.4 можно одновременно включить Demag compensation.',
                       visible: autoAdvanceSupported,
                       checked: autoAdvanceAll,
                       indeterminate: autoAdvanceActive && !autoAdvanceAll
@@ -222,24 +222,12 @@
                         name: 'by RPM',
                         value: 2
                       }]
-                    }, {
-                      field: 'DEMAG_COMPENSATION',
-                      name: 'Demag compensation',
-                      help: 'В Regulo 2.4.x при затяжном размагничивании Demag может временно увеличить угол опережения. Работает и с ручным углом, и с Auto timing advance. В режиме High ограничение мощности срабатывает раньше, чем в Low.',
-                      minFirmwareVersion: 'v2.4',
-                      values: [{
-                        name: 'Off',
-                        value: 0
-                      }, {
-                        name: 'Low',
-                        value: 1
-                      }, {
-                        name: 'High',
-                        value: 2
-                      }]
-                    }]"
+                    }, ...demagRadios]"
                     @change="onSettingsChange"
                   >
+                    <p v-if="!demagRadios.length && escStore.selectedEscInfo.length" class="col-span-full text-sm text-amber-400">
+                      Для настройки Demag выберите отдельно ESC с прошивкой до 2.5 или с 2.5 и новее.
+                    </p>
                     <SettingField
                       v-if="isInEEpromVersion(layoutVersion, 3)"
                       :esc-info="escStore.selectedEscInfo"
@@ -304,8 +292,9 @@
                       name="Motor poles"
                       type="number"
                       :min="2"
-                      :max="36"
-                      help="Число полюсов мотора (количество магнитов × 2). Нужно для пересчёта электрических оборотов в механические."
+                      :max="254"
+                      :step="2"
+                      help="Количество магнитов ротора. Для расчёта механических оборотов eRPM делятся на число пар полюсов (половину количества магнитов)."
                       show-value
                       @change="onSettingsChange"
                     />
@@ -526,18 +515,19 @@
                     :switches="[{
                       field: 'SINUSOIDAL_STARTUP',
                       name: 'Sinusoidal startup',
-                      help: 'Синусоидальный старт: плавный и тихий запуск мотора. Особенно полезно для крупных моторов и самолётов. Внимание: длительная работа в синусоидальном режиме может вызывать повышенный нагрев мотора и ESC.'
+                      help: 'Синусоидальный старт: плавный и тихий запуск мотора. С версии 2.5 синусоидальный старт автоматически работает без блокировки основного цикла. Внимание: длительная работа в синусоидальном режиме может вызывать повышенный нагрев мотора и ESC.'
                     }]"
                     @change="onSettingsChange"
                   >
                     <SettingField
                       :esc-info="escStore.selectedEscInfo"
                       field="SINE_MODE_RANGE"
-                      name="Sine Mode Range"
+                      name="Sine Changeover"
+                      unit="%"
                       type="number"
                       :min="5"
                       :max="25"
-                      help="Диапазон синусоидального режима: обороты, до которых мотор работает в синусоидальном режиме перед переходом на обычную коммутацию."
+                      help="Порог газа для перехода с синусоидального запуска на обычную коммутацию."
                       :disabled="(value: number) => escStore.firstValidEscData?.data.settings.SINUSOIDAL_STARTUP === 0 || escStore.firstValidEscData?.data.settings.RC_CAR_REVERSING !== 0"
                       show-value
                       @change="onSettingsChange"
@@ -545,7 +535,7 @@
                     <SettingField
                       :esc-info="escStore.selectedEscInfo"
                       field="SINE_MODE_POWER"
-                      name="Sine Mode Power"
+                      name="Sine Power"
                       type="number"
                       :min="1"
                       :max="10"
@@ -744,7 +734,7 @@
                     :minimum-rpm="escStore.firstValidEscData?.data.settings.MINIMUM_RPM as number"
                     :maximum-rpm="escStore.firstValidEscData?.data.settings.MAXIMUM_RPM as number"
                     :motor-kv="escStore.firstValidEscData?.data.settings.MOTOR_KV as number"
-                    :motor-poles="escStore.firstValidEscData?.data.settings.MOTOR_POLES as number"
+                    :motor-poles="escStore.selectedEscInfo[0]?.settings.MOTOR_POLES as number"
                     :drive-by-rpm="escStore.firstValidEscData?.data.settings.DRIVE_BY_RPM as number"
                   />
                 </div>
@@ -758,10 +748,25 @@
 </template>
 <script setup lang="ts">
 import type { EepromLayoutKeys } from '~/src/eeprom';
+import { legacyLevels, newLevels, newDemagSettings, validMotorPoles } from '~/src/settings-v25';
 import { supportsAutoAdvance } from '~/src/auto-advance';
 
 const serialStore = useSerialStore();
 const escStore = useEscStore();
+const demagRadios = computed(() => {
+    const selected = escStore.selectedEscInfo;
+    if (!selected.length) return [];
+    const modern = newDemagSettings(selected[0].settings);
+    if (selected.some(esc => newDemagSettings(esc.settings) !== modern)) return [];
+    return [{
+        field: 'DEMAG_COMPENSATION' as const,
+        name: 'Demag compensation',
+        help: modern
+            ? 'При пропуске перехода противо-ЭДС через ноль регулятор временно отключает силовые ключи для восстановления синхронизации. Coast Only ограничивается отключением ключей. Уровни Low, Medium и High усиливают снижение мощности на первом шаге после восстановления коммутации. Более высокий уровень может повысить устойчивость двигателей с большой индуктивностью при резком увеличении газа.'
+            : 'При затяжном размагничивании регулятор может временно увеличить угол опережения. В режиме High ограничение мощности срабатывает раньше, чем в Low.',
+        values: (modern ? newLevels : legacyLevels).map((name, value) => ({ name, value }))
+    }];
+});
 const autoAdvanceSupported = computed(() => escStore.selectedEscInfo.length > 0 &&
     escStore.selectedEscInfo.every(supportsAutoAdvance));
 const autoAdvanceActive = computed(() => escStore.selectedEscInfo.some(esc =>
@@ -939,6 +944,7 @@ const validateDutyLimits = (settings: { MINIMUM_DUTY_CYCLE?: number, MAXIMUM_DUT
 };
 
 const onSettingsChange = ({ field, value, individual }: { field: EepromLayoutKeys, value: number | number[], individual?: number }) => {
+    if (field === 'MOTOR_POLES' && !validMotorPoles(Number(value))) return;
     if (individual !== undefined) {
         const esc = escStore.selectedEscInfo[individual];
         if (!esc) {

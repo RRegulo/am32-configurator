@@ -123,7 +123,8 @@ const boolModel = (field: EepromLayoutKeys, setValue?: number) => computed({
 
 const model = (field: EepromLayoutKeys) => computed({
     get: () => {
-        return (escStore.firstValidEscData?.data.settings[field] ?? 0) as number;
+        const esc = field === 'DEMAG_COMPENSATION' ? escStore.selectedEscInfo[0] : escStore.firstValidEscData?.data;
+        return (esc?.settings[field] ?? 0) as number;
     },
     set: (val: number) => {
         emits('change', { value: val, field });

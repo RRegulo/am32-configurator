@@ -137,8 +137,9 @@ export class Direct {
                     info.layoutSize = Mcu.LAYOUT_SIZE;
 
                     const settingsArray = await this.readChunked(eepromOffset, info.layoutSize);
-                    info.settings = bufferToSettings(settingsArray!, info.settings.LAYOUT_REVISION as number);
-                    info.settingsBuffer = settingsArray!;
+                    if (settingsArray.length !== Mcu.LAYOUT_SIZE) throw new Error('Incomplete EEPROM read');
+                    info.settings = bufferToSettings(settingsArray, settingsArray[1]);
+                    info.settingsBuffer = settingsArray;
 
                     const [valid, pin] = Mcu.parseBootLoaderPin(info.bootloader.input);
 
