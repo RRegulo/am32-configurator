@@ -86,6 +86,21 @@ test('Regulo 2.4.x uses layout 4, stock AM32 keeps its 2.16 threshold', async ()
     }
 });
 
+test('Auto advance stays available for future Regulo versions in a mixed selection', async () => {
+    const group = [device(0x1F06, 6), device(0x3506, 15), device(0x0506, 0)];
+    group[2].settings.MAIN_REVISION = 3;
+    group[2].settingsBuffer[3] = 3;
+    const controls = await render(group);
+    controls['Auto timing advance']['onUpdate:modelValue'](true);
+    for (const esc of group) {
+        const expected = esc.settingsBuffer.slice();
+        expected[47] = 1;
+        assert.deepEqual(encode(esc.settings, 4), expected);
+    }
+    assert.equal((await render([...group, device(0x1F06, 3)]))['Auto timing advance'], undefined);
+    assert.ok(!supportsAutoAdvance(device(0x3506, 255)));
+});
+
 test('selection controls visibility, mixed values, manual timing and EEPROM byte 47', async () => {
     const first = device(0x1234, 4);
     const group = [device(0x1F06), device(0x3506, 4, 1)];
