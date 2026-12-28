@@ -826,7 +826,7 @@ const connectToEsc = async () => {
             escData.value.push(newEscData);
 
             try {
-                const result = await FourWay.getInstance().getInfo(i);
+                const result = await FourWay.getInstance().getInfo(i, 2, serialStore.mspData.type);
                 escStore.escData[i].data = result;
                 escStore.count += 1;
             } catch (e) {
@@ -1108,7 +1108,7 @@ const startFlash = async (hexString: string) => {
             } else {
                 escStore.step = 'Read ESC';
                 try {
-                    const result = await FourWay.getInstance().getInfo(i, 20);
+                    const result = await FourWay.getInstance().getInfo(i, 20, serialStore.mspData.type);
                     escStore.escData[i].data = result;
                     escStore.escData[i].isLoading = false;
                 } catch (e) {

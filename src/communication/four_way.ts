@@ -154,8 +154,22 @@ export class FourWay {
         return `${make} - ${this.name}, ${revision}${bootloader}`;
     } */
 
-    async getInfo (target: number, initRetries = 2) {
+    async getInfo (target: number, initRetries = 2, fcType: MspData['type'] = null) {
+        if (fcType === 'inav') {
+            // INAV skips the STK500 probe in imARM_BLB mode. Set it before
+            // DeviceInitFlash, including after reconnects and repeated reads.
+            const imARM_BLB = 0x04;
+            try {
+                const reply = await this.sendWithPromise(FOUR_WAY_COMMANDS.cmd_InterfaceSetMode, [imARM_BLB], 0, 2, 700);
+                if (reply?.ack !== FOUR_WAY_ACK.ACK_OK) throw new Error('No ACK');
+                this.log(`[INAV] ESC #${target + 1}: ARM BLB (0x04) confirmed, sending DeviceInitFlash`);
+            } catch (error) {
+                this.logError(`[INAV] ESC #${target + 1}: InterfaceSetMode (0x04) failed, skipping DeviceInitFlash`);
+                throw error;
+            }
+        }
         const flash = await this.initFlash(target, initRetries);
+        if (fcType === 'inav') this.log(`[INAV] ESC #${target + 1}: DeviceInitFlash confirmed, reading EEPROM`);
         const info = Flash.getInfo(flash!);
         const mcu = new Mcu(info.meta.signature);
         mcu.setInfo(info);

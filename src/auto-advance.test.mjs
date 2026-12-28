@@ -338,3 +338,37 @@ test('4-in-1 locks byte 44 on read and import, single ESCs stay editable', async
         assert.equal((await render([single, esc])).CURRENT_LIMIT, undefined);
     }
 });
+
+test('Only INAV sets ARM BLB before InitFlash on each read and stops on missing ACK', async () => {
+    const { FourWay } = load('./communication/four_way.ts', { bufferToSettings: decode });
+    const commands = [];
+    const link = new FourWay(() => {}, () => {}, () => {});
+    link.sendWithPromise = async (command, params, address) => {
+        commands.push([command, ...params, address]);
+        if (command === 0x3F) return { ack: 0 };
+        const esc = device(0x3506, 5);
+        esc.meta.am32 = {};
+        esc.bootloader = { input: 0 };
+        return esc;
+    };
+    link.readAddress = async () => ({ params: new Uint8Array(32) });
+    link.readChunked = async () => image(5);
+    for (const type of ['bf', 'ardu', null, 'inav', 'inav', 'bf']) {
+        for (const slot of [0, 1]) {
+            commands.length = 0;
+            await link.getInfo(slot, 2, type);
+            const init = [0x37, slot, 0];
+            assert.deepEqual(commands, type === 'inav' ? [[0x3F, 4, 0], init] : [init]);
+        }
+    }
+    for (const response of [null, { ack: 9 }, new Error('timeout')]) {
+        commands.length = 0;
+        link.sendWithPromise = async cmd => {
+            commands.push(cmd);
+            if (response instanceof Error) throw response;
+            return response;
+        };
+        await assert.rejects(link.getInfo(0, 2, 'inav'));
+        assert.deepEqual(commands, [0x3F]);
+    }
+});
