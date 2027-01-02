@@ -531,36 +531,17 @@ export class FourWay {
                 const originalSettings = await this.readChunked(mcu.getEepromOffset(), Mcu.LAYOUT_SIZE, 32, 10, 1500);
                 if (originalSettings) {
 
-                    // boot bit
+                    // CH32 uses byte 0 for NO_POLLING_START. Only an explicit 1
+                    // enables it. Keep the legacy boot marker for other targets.
+                    const finalByte = info.meta.signature === 0x1F06
+                        ? Number(originalSettings[0] === 1)
+                        : 0x01;
                     originalSettings[0] = 0x00;
-                    /*
-                    originalSettings[0] = 0x00;
-                    originalSettings.fill(0x00, 3, 5);
-                    originalSettings.set(asciiToBuffer('FLASH FAIL  '), 5);
-                    */
                     await this.write(eepromOffset, originalSettings, Math.max(timeout, 1500));
 
                     await this.writePages(0x04, 0x40, pageSize, flash, timeout);
-                    /* try {
-                        escStore.step = 'Verifing';
-                        await delay(200);
-                        // await this.verifyPages(0x04, 0x40, pageSize, flash);
-                    } catch (error) {
-                        try {
-                            escStore.step = 'Verifing';
-                            await delay(200);
-                            await this.verifyPages(0x04, 0x40, pageSize, flash);
-                        } catch (error) {
-                            this.logError('flashingVerificationFailed');
-                        }
-                    }
-                    originalSettings[0] = 0x01;
-                    originalSettings.fill(0x00, 3, 5);
-                    originalSettings.set(asciiToBuffer('NOT READY   '), 5);
-                    */
 
-                    // boot bit
-                    originalSettings[0] = 0x01;
+                    originalSettings[0] = finalByte;
                     await this.write(eepromOffset, originalSettings, Math.max(timeout, 1500));
                 }
             }

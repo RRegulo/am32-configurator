@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-28T17:01:42Z",
+  "generated": "2027-01-02T17:01:36Z",
   "releases": [
     {
       "name": "2.5.1",
@@ -7,15 +7,15 @@
       "files": [
         {
           "name": "esc-firmware-wch.hex",
-          "url": "firmware/2.5.1/esc-firmware-wch.hex?v=75659151d2fb"
+          "url": "firmware/2.5.1/esc-firmware-wch.hex?v=fbe4d9142410"
         },
         {
           "name": "esc-firmware-vk035.hex",
-          "url": "firmware/2.5.1/esc-firmware-vk035.hex?v=904414770fc8"
+          "url": "firmware/2.5.1/esc-firmware-vk035.hex?v=75b2967b0b1c"
         },
         {
           "name": "esc-firmware-vg5t.hex",
-          "url": "firmware/2.5.1/esc-firmware-vg5t.hex?v=05af8753ce1a"
+          "url": "firmware/2.5.1/esc-firmware-vg5t.hex?v=20adb077a6be"
         }
       ]
     },

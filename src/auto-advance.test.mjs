@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
 
 // Compile the actual Vue templates and Nuxt utilities without opening a serial port.
-function load (file, globals = {}) {
+function load (file, globals = {}, overrides = {}) {
     let source = read(file);
     if (file.endsWith('.vue')) {
         const { descriptor } = parse(source, { filename: file });
@@ -39,7 +39,7 @@ function load (file, globals = {}) {
     const exports = {};
     runInNewContext(outputText, {
         exports, computed, TextDecoder, Uint8Array,
-        require: name => modules[name] ?? require(name), ...globals
+        require: name => overrides[name] ?? modules[name] ?? require(name), ...globals
     });
     return exports;
 }
@@ -370,5 +370,30 @@ test('Only INAV sets ARM BLB before InitFlash on each read and stops on missing 
         };
         await assert.rejects(link.getInfo(0, 2, 'inav'));
         assert.deepEqual(commands, [0x3F]);
+    }
+});
+
+test('4-way flashing preserves CH32 No polling start and defaults erased bytes to off', async () => {
+    const { FourWay } = load('./communication/four_way.ts', { useEscStore: () => ({}) }, {
+        '../flash': load('./flash.ts')
+    });
+    for (const [signature, file, before, after] of [
+        [0x1F06, 'wch', 0, 0],
+        [0x1F06, 'wch', 1, 1],
+        [0x1F06, 'wch', 255, 0],
+        [0x3506, 'vk035', 0, 1]
+    ]) {
+        const link = new FourWay(() => {}, assert.fail, assert.fail);
+        const original = Uint8Array.from({ length: Mcu.LAYOUT_SIZE }, (_, i) => i);
+        original[0] = before;
+        const writes = [];
+        link.initFlash = async () => ({ params: [signature & 255, signature >> 8, 0, 4] });
+        link.readChunked = async () => original.slice();
+        link.write = async (address, bytes) => writes.push([address, bytes.slice()]);
+        await link.writeHex(0, read(`../public/firmware/2.5.1/esc-firmware-${file}.hex`), 200);
+        assert.equal(writes[1][0], 0x1000);
+        const expected = original.slice();
+        expected[0] = after;
+        assert.deepEqual(writes.at(-1), [0xF000, expected]);
     }
 });
